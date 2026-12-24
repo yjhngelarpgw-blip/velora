@@ -1,4 +1,3 @@
-
 # VELORA
 BEYOND PRODUCTIVITY. Platform produktivitas: tugas, kalender, catatan, keuangan, dokumen, riset, belajar.
 
@@ -113,4 +112,18 @@ values ('profile', 'profile', false, 2097152, array['image/jpeg','image/png','im
 create policy "profile_own" on storage.objects for all to authenticated
 using (bucket_id = 'profile' and (storage.foldername(name))[1] = auth.uid()::text)
 with check (bucket_id = 'profile' and (storage.foldername(name))[1] = auth.uid()::text);
+```
+
+## SQL 2.2 (jalankan sekali, setelah SQL Tabel)
+```sql
+alter table research_projects add column if not exists due date;
+
+create table if not exists user_preferences (
+  user_id uuid primary key default auth.uid() references auth.users on delete cascade,
+  data jsonb not null default '{}',
+  updated_at timestamptz default now()
+);
+alter table user_preferences enable row level security;
+create policy "prefs_own" on user_preferences for all to authenticated
+using (auth.uid() = user_id) with check (auth.uid() = user_id);
 ```
