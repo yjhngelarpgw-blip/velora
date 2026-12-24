@@ -6,7 +6,6 @@ SETUP (pemula):
 1. Buat proyek di supabase.com.
 2. Project Settings > API: salin Project URL dan anon/publishable key ke SUPABASE_URL dan SUPABASE_KEY di bawah.
    JANGAN pernah menaruh service_role key di sini.
-3. Buka file ini di browser > salin SQL yang tampil di halaman login > Supabase > SQL Editor > Run (sekali saja, di proyek kosong).
 4. GitHub: buat repo "velora", upload file ini sebagai index.html, Settings > Pages > Deploy from branch main.
 5. Supabase > Authentication > URL Configuration: isi Site URL dengan alamat GitHub Pages.
 6. Uji keamanan: daftar 2 akun; data akun A tidak boleh terlihat di akun B.
@@ -68,17 +67,6 @@ const T = {
 };
 const F = t => T[t][2].split(' ').map((s,i)=>{const [n,type,o]=s.split(':');return {n,type,o,label:T[t][3].split(',')[i]}});
 
-function sql(){
- const types={date:'date',time:'time',money:'numeric(14,0) check (%>0)',number:'numeric check (%>=0)',percent:'int check (% between 0 and 100)'};
- return "create function touch() returns trigger language plpgsql as $$begin new.updated_at=now();return new;end$$;\n"+Object.keys(T).map(t=>{
-  const cols=F(t).map(f=>f.n+' '+(f.type=='ref'?`uuid references ${f.o} on delete set null`:(types[f.type]||'text').replace('%',f.n))+(f.n=='title'?' not null':''));
-  const own=['auth.uid()=user_id',...F(t).filter(f=>f.type=='ref').map(f=>`(${t}.${f.n} is null or exists(select 1 from ${f.o} r where r.id=${t}.${f.n} and r.user_id=auth.uid()))`)].join(' and ');
-  return `create table ${t}(id uuid primary key default gen_random_uuid(), user_id uuid not null default auth.uid() references auth.users on delete cascade, created_at timestamptz default now(), updated_at timestamptz default now(), ${cols});
-create index on ${t}(user_id);
-alter table ${t} enable row level security;
-create policy own on ${t} for all to authenticated using (auth.uid()=user_id) with check (${own});
-create trigger touch before update on ${t} for each row execute function touch();`}).join('\n');
-}
 
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -100,7 +88,7 @@ function authView(){
  $('#root').innerHTML=`<div id="auth">${logo}<p>BEYOND PRODUCTIVITY.</p>${ready?`<form class="card">
  <label>Email<input name="email" type="email" required></label><label>Kata sandi<input name="pw" type="password" minlength="8"></label>
  <div class="row"><button class="p" value="in">Masuk</button><button value="up">Daftar</button><button value="reset">Lupa sandi</button></div></form>`:'<div class="card">Isi SUPABASE_URL dan SUPABASE_KEY di dalam file ini (lihat panduan di bagian atas file).</div>'}
- <details class="card"><summary>SQL database (jalankan sekali)</summary><textarea readonly>${esc(sql())}</textarea></details></div>`;
+ </div>`;
  if(ready)$('form').onsubmit=async e=>{
   e.preventDefault();const {email,pw}=Object.fromEntries(new FormData(e.target)),a=e.submitter.value,to=location.origin+location.pathname;
   if(a!='reset'&&!pw)return say('Isi kata sandi',1);
