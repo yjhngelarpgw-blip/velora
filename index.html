@@ -175,7 +175,7 @@ async function load(){
 function shell(){
  let g='',links=`<a href="#home">${ic('layout-dashboard')}Dashboard</a>`;
  Object.keys(T).sort((a,b)=>['WORKSPACE','KEUANGAN','AKADEMIK','BELAJAR'].indexOf(T[a][1])-['WORKSPACE','KEUANGAN','AKADEMIK','BELAJAR'].indexOf(T[b][1])).forEach(t=>{if(T[t][1]!=g)links+=`<h4>${GROUP[g=T[t][1]]}</h4>`;links+=`<a href="#${t}">${ic(ICON[t])}${T[t][0]}</a>`});
- $('#root').innerHTML=`<div id="app"><nav>${logo}${links}<h4>Akun</h4><a href="#analytics">${ic('chart-column')}Analitik</a><a href="#account">${ic('user')}Profil</a><a href="#settings">${ic('settings')}Pengaturan</a><a href="#out">${ic('log-out')}Keluar</a></nav><main></main></div><nav id="bar" aria-label="Navigasi utama"><a href="#home">${ic('house')}Home</a><a href="#explore">${ic('search')}Explore</a><button id="new">${ic('plus')}Create</button><a href="#workspace">${ic('layout-grid')}Workspace</a><a href="#account">${ic('user')}Profil</a></nav>`;
+ $('#root').innerHTML=`<div id="app"><nav>${logo}${links}<h4>Akun</h4><a href="#analytics">${ic('chart-column')}Analitik</a><a href="#notifications">${ic('bell')}Notifikasi</a><a href="#activity">${ic('history')}Aktivitas</a><a href="#account">${ic('user')}Profil</a><a href="#settings">${ic('settings')}Pengaturan</a><a href="#out">${ic('log-out')}Keluar</a></nav><main></main></div><nav id="bar" aria-label="Navigasi utama"><a href="#home">${ic('house')}Home</a><a href="#explore">${ic('search')}Explore</a><button id="new">${ic('plus')}Create</button><a href="#workspace">${ic('layout-grid')}Workspace</a><a href="#account">${ic('user')}Profil</a></nav>`;
  let mini=innerWidth<1100;try{if(localStorage.mini)mini=localStorage.mini=='1'}catch{}
  $('#app>nav').insertAdjacentHTML('beforeend',`<button id="mini">${ic('panel-left')}Ciutkan menu</button>`);
  $('#app').classList.toggle('mini',mini);
@@ -191,7 +191,7 @@ function render(){
  charts.forEach(c=>c.destroy());charts=[];
  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.hash=='#'+p));
  if(D.failed&&p!='account'&&p!='settings'){$('main').innerHTML='<div class="card empty">Data gagal dimuat. Periksa internet Anda.<p><button class="p" id="retry">Coba lagi</button></p></div>';$('#retry').onclick=async()=>{await load();render()};return}
- T[p]?list(p):p=='analytics'?analytics():p=='workspace'?workspace():p=='explore'?explore():p=='account'?account():p=='settings'?settings():home();icons();
+ T[p]?list(p):p=='analytics'?analytics():p=='workspace'?workspace():p=='explore'?explore():p=='notifications'?notifications():p=='activity'?activity():p=='account'?account():p=='settings'?settings():home();icons();
 }
 
 const show=(t,f,v)=>f.type=='ref'?D[f.o].find(x=>x.id==v)?.title||'-':f.type=='money'||f.n=='saved'?rp(v||0):String(v??'').replace(/_/g,' ').slice(0,80);
@@ -243,6 +243,52 @@ const table=(rows,empty)=>rows.length?`<table>${rows.map(r=>`<tr>${r.map(x=>`<td
 function deadlines(){
  return [...D.tasks.filter(x=>x.status!='Selesai').map(x=>[x.title,'Tugas',x.due]),...D.events.map(x=>[x.title,'Acara',x.date]),...D.study_sessions.filter(x=>x.status!='Selesai').map(x=>[x.title,'Belajar',x.date]),...D.research_projects.map(x=>[x.title,'Riset',x.due])].filter(x=>x[2]).sort((a,b)=>a[2].localeCompare(b[2]));
 }
+const KINDS={tugas:'Tugas',tenggat:'Tenggat',belajar:'Belajar',riset:'Riset',keuangan:'Keuangan',sistem:'Pengumuman'};
+// notifikasi dalam aplikasi, dihitung dari data; yang disimpan hanya status baca/hapus
+function allNotes(){
+ const t=today(),soon=n=>new Date(Date.now()+n*864e5).toLocaleDateString('sv'),out=[];
+ const add=(kind,key,text,href)=>out.push({id:kind+':'+key,kind,text,href});
+ D.tasks.filter(x=>x.status!='Selesai'&&x.due).forEach(x=>{if(x.due<t)add('tenggat',x.id+x.due,`Terlambat: ${x.title} (${x.due})`,'tasks');else if(x.due<=soon(1))add('tugas',x.id+x.due,`Jatuh tempo ${x.due==t?'hari ini':'besok'}: ${x.title}`,'tasks')});
+ D.study_sessions.filter(x=>x.status!='Selesai'&&x.date>=t&&x.date<=soon(1)).forEach(x=>add('belajar',x.id+x.date,`Sesi belajar ${x.date==t?'hari ini':'besok'}: ${x.title}`,'study_sessions'));
+ D.research_projects.filter(x=>x.due&&x.due<=soon(7)).forEach(x=>add('riset',x.id+x.due,`Tenggat riset ${x.due}: ${x.title}`,'research_projects'));
+ D.budgets.filter(b=>b.month==t.slice(0,7)).forEach(b=>{const u=sum(D.transactions.filter(x=>x.type=='Pengeluaran'&&x.date?.startsWith(b.month)&&(b.category=='Semua'||x.category==b.category))),p=Math.round(u/b.amount*100);if(p>=80)add('keuangan',b.id+(p>=100?'over':'near'),`Anggaran ${b.category} terpakai ${p}%`,'budgets')});
+ add('sistem','2.3','VELORA 2.3: pusat notifikasi dan riwayat aktivitas sudah tersedia.','home');
+ return out;
+}
+function notes(){
+ const gone=PREFS.deleted||[],read=PREFS.read||[],muted=PREFS.muted||[];
+ return allNotes().filter(n=>!gone.includes(n.id)&&!muted.includes(n.kind)).map(n=>({...n,read:read.includes(n.id)}));
+}
+const unread=()=>notes().filter(n=>!n.read).length;
+async function savePrefs(patch){
+ const data={...PREFS,...patch},live=allNotes().map(n=>n.id);
+ for(const k of ['read','deleted'])if(data[k])data[k]=[...new Set(data[k])].filter(id=>live.includes(id));
+ const {error}=await db.from('user_preferences').upsert({user_id:user.id,data,updated_at:new Date().toISOString()});
+ if(error){say('Gagal menyimpan: '+error.message,1);return false}
+ PREFS=data;return true;
+}
+function notifications(kind='',status=''){
+ const list=notes().filter(n=>(!kind||n.kind==kind)&&(!status||(status=='read')==n.read));
+ const opts=(o,v)=>Object.entries(o).map(([k,l])=>`<option value="${k}" ${k==v?'selected':''}>${l}</option>`).join('');
+ $('main').innerHTML=`<h1>Notifikasi (${unread()} belum dibaca)</h1><p>Muncul hanya saat VELORA dibuka, bukan push atau email.</p>
+ <div class="row"><select id="fk" aria-label="Kategori">${opts({'':'Semua kategori',...KINDS},kind)}</select><select id="fs" aria-label="Status">${opts({'':'Semua status',unread:'Belum dibaca',read:'Sudah dibaca'},status)}</select><button id="ra">${ic('check-check')}Tandai semua dibaca</button></div>
+ <div class="card">${list.length?list.map(n=>`<div class="row"><a href="#${n.href}" style="flex:1;color:inherit;font-weight:${n.read?400:800}">${esc(n.text)}<br><small>${KINDS[n.kind]} · ${n.read?'Sudah dibaca':'Belum dibaca'}</small></a><button data-r="${esc(n.id)}">${n.read?'Belum dibaca':'Dibaca'}</button><button data-x="${esc(n.id)}" aria-label="Hapus notifikasi">${ic('trash-2')}</button></div>`).join(''):'<div class="empty">Tidak ada notifikasi.</div>'}</div>
+ <div class="card"><h3>Terima notifikasi</h3>${Object.entries(KINDS).map(([k,l])=>`<label class="chk"><input type="checkbox" data-k="${k}" ${(PREFS.muted||[]).includes(k)?'':'checked'}>${l}</label>`).join('')}</div>`;
+ icons();
+ const save=async patch=>{if(await savePrefs(patch))notifications(kind,status)};
+ $('#fk').onchange=$('#fs').onchange=()=>notifications($('#fk').value,$('#fs').value);
+ $('#ra').onclick=()=>save({read:[...(PREFS.read||[]),...list.map(n=>n.id)]});
+ document.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{const id=b.dataset.r,r=PREFS.read||[];save({read:r.includes(id)?r.filter(x=>x!=id):[...r,id]})});
+ document.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>save({deleted:[...(PREFS.deleted||[]),b.dataset.x]}));
+ document.querySelectorAll('[data-k]').forEach(c=>c.onchange=()=>save({muted:[...document.querySelectorAll('[data-k]')].filter(x=>!x.checked).map(x=>x.dataset.k)}));
+}
+function feed(n){
+ return Object.keys(T).flatMap(k=>D[k].map(x=>{
+  const at=x.updated_at||x.created_at||'',what=x.status=='Selesai'?'selesai':x.updated_at&&x.updated_at!=x.created_at?'diperbarui':'dibuat';
+  return [at,x.title||x.category||x.description||'Tanpa judul',`${T[k][0]} ${what}`];
+ })).filter(x=>x[0]).sort((a,b)=>b[0].localeCompare(a[0])).slice(0,n).map(x=>[x[1],x[2],new Date(x[0]).toLocaleString('id-ID',{dateStyle:'medium',timeStyle:'short'})]);
+}
+function activity(){$('main').innerHTML=`<h1>Aktivitas</h1><p>50 perubahan terakhir. Data yang dihapus tidak tercatat.</p><div class="card">${table(feed(50),'Belum ada aktivitas.')}</div>`}
 const WIDGETS={overview:'Ringkasan hari ini',shortcuts:'Shortcut',tasks:'Progres tugas',finance:'Keuangan',learning:'Belajar',deadlines:'Tenggat mendatang',activity:'Aktivitas terbaru',news:'Pengumuman'};
 function layout(){
  const saved=(PREFS.widgets||[]).filter(w=>WIDGETS[w.id]);
@@ -267,7 +313,6 @@ function home(){
  const m=user.user_metadata||{},name=m.name||user.email.split('@')[0],h=new Date().getHours(),t=today();
  const done=D.tasks.filter(x=>x.status=='Selesai').length,total=D.tasks.length,pct=total?Math.round(done/total*100):0;
  const all=deadlines(),due=all.filter(x=>x[2]<=t),next=all.filter(x=>x[2]>=t).slice(0,5),focus=next.find(x=>x[1]=='Tugas');
- const recent=Object.keys(T).flatMap(k=>D[k].map(x=>[x.updated_at||x.created_at||'',x.title||x.category||x.description||'Tanpa judul',T[k][0]])).filter(x=>x[0]).sort((a,b)=>b[0].localeCompare(a[0])).slice(0,5);
  const nums=a=>`<div class="stats">${a.map(([k,v])=>`<div>${k}<b>${v}</b></div>`).join('')}</div>`;
  const count=v=>D.tasks.filter(x=>x.status==v).length,tx=D.transactions,month=t.slice(0,7),sess=D.study_sessions;
  const W={
@@ -277,16 +322,15 @@ function home(){
   finance:(tx.length?nums([['Pemasukan',rp(sum(tx.filter(x=>x.type=='Pemasukan')))],['Pengeluaran',rp(sum(tx.filter(x=>x.type=='Pengeluaran')))],['Saldo',rp(balance(tx))]]):'<div class="empty">Belum ada transaksi.</div>')+table([...D.budgets.filter(x=>x.month==month).map(x=>['Anggaran '+x.category,used(x)]),...D.savings_goals.map(x=>['Tabungan '+x.title,rp(x.saved||0)+' / '+rp(x.target)])],'Belum ada anggaran atau target tabungan.'),
   learning:nums([['Mata pelajaran',D.learning_subjects.length],['Materi selesai',`${D.learning_materials.filter(x=>x.status=='Selesai').length}/${D.learning_materials.length}`],['Sesi selesai',`${sess.filter(x=>x.status=='Selesai').length}/${sess.length}`]])+table(D.learning_goals.map(x=>[x.title,`${x.achieved||0} / ${x.target||0}`]),'Belum ada target belajar.'),
   deadlines:table(all.filter(x=>x[2]>t||(x[2]<t&&x[1]!='Acara')).slice(0,6).map(x=>[x[0],x[1],x[2],x[2]<t?'Terlambat':'Mendatang']),'Tidak ada tenggat.'),
-  activity:table(recent.map(x=>[x[1],x[2],new Date(x[0]).toLocaleDateString('id-ID')]),'Belum ada aktivitas.'),
-  news:'VELORA 2.2: widget dashboard bisa diatur, ada tenggat riset dan status Dikerjakan.'
+  activity:table(feed(5),'Belum ada aktivitas.')+'<p><a href="#activity" style="color:var(--accent)">Lihat semua</a></p>',
+  news:'VELORA 2.3: pusat notifikasi dan riwayat aktivitas.'
  };
- $('main').innerHTML=`<div class="head"><a class="av" href="#account" aria-label="Buka profil">${esc(name[0].toUpperCase())}</a><div class="grow">Selamat ${h<11?'pagi':h<15?'siang':h<18?'sore':'malam'}<h1>${esc(name)}</h1></div><a href="#explore" aria-label="Cari">${ic('search')}</a><button id="bell" aria-label="${due.length} tenggat jatuh tempo">${ic('bell')}${due.length||''}</button></div>
+ $('main').innerHTML=`<div class="head"><a class="av" href="#account" aria-label="Buka profil">${esc(name[0].toUpperCase())}</a><div class="grow">Selamat ${h<11?'pagi':h<15?'siang':h<18?'sore':'malam'}<h1>${esc(name)}</h1></div><a href="#explore" aria-label="Cari">${ic('search')}</a><a href="#notifications" id="bell" aria-label="${unread()} notifikasi belum dibaca">${ic('bell')}${unread()||''}</a></div>
  <div class="hero"><span>Fokus hari ini</span><h2>${esc(focus?focus[0]:'Belum ada tugas mendatang')}</h2><span>${done} dari ${total} tugas selesai (${pct}%)</span><progress max="100" value="${pct}" aria-label="Progres tugas"></progress></div>
  <div class="chips">${CATS.map(link).join('')}</div>
  <div class="row"><button id="add2" class="p">${ic('plus')}Tambah cepat</button><button id="cus">${ic('sliders-horizontal')}Atur dashboard</button></div>
  <div class="split">${layout().filter(w=>w.on).map(w=>`<div class="card"><h3>${WIDGETS[w.id]}</h3>${W[w.id]}</div>`).join('')}</div>`;
  $('#add2').onclick=create;$('#cus').onclick=()=>customize();
- $('#bell').onclick=()=>{const d=$('#dlg');d.innerHTML=`<form method="dialog"><h3>Jatuh tempo</h3>${table(due,'Tidak ada yang jatuh tempo.')}<button>Tutup</button></form>`;d.showModal()};
  ['avatar','banner'].forEach(async k=>{
   if(!m[k])return;
   const {data}=await db.storage.from(BUCKET).createSignedUrl(m[k],3600),el=$(k=='avatar'?'.av':'.hero');
@@ -294,7 +338,7 @@ function home(){
   el.style.backgroundImage=(k=='banner'?'linear-gradient(#0003,#000b),':'')+`url("${data.signedUrl}")`;if(k=='avatar')el.textContent='';
  });
 }
-const MODULES=()=>[...Object.keys(T).map(k=>[k,T[k][0],ICON[k],'var(--accent)']),['analytics','Analitik','chart-column','var(--accent)'],['settings','Pengaturan','settings','var(--accent)']];
+const MODULES=()=>[...Object.keys(T).map(k=>[k,T[k][0],ICON[k],'var(--accent)']),['analytics','Analitik','chart-column','var(--accent)'],['notifications','Notifikasi','bell','var(--accent)'],['activity','Aktivitas','history','var(--accent)'],['settings','Pengaturan','settings','var(--accent)']];
 function workspace(){$('main').innerHTML=`<h1>Workspace</h1><div class="card quick">${MODULES().map(link).join('')}</div>`}
 function explore(){
  $('main').innerHTML=`<h1>Explore</h1><div class="row"><input id="s" type="search" placeholder="Cari judul di semua modul" aria-label="Cari"></div><div class="card" id="res"></div>`;
@@ -307,9 +351,9 @@ function explore(){
 }
 function create(){
  const d=$('#dlg');
- d.innerHTML=`<form method="dialog"><h3>Buat baru</h3><div class="quick">${['tasks','notes','transactions','research_projects','study_sessions'].map(k=>`<button value="${k}">${ic(ICON[k])}${T[k][0]}</button>`).join('')}</div><p><button value="">Batal</button></p></form>`;
+ d.innerHTML=`<form method="dialog"><h3>Buat baru</h3><div class="quick">${['tasks','notes','transactions','research_projects','study_sessions'].map(k=>`<button value="${k}">${ic(ICON[k])}${T[k][0]}</button>`).join('')}</div><p><button value="events">${ic('calendar')}Buka kalender</button> <button value="">Batal</button></p></form>`;
  d.returnValue='';d.showModal();icons();
- d.addEventListener('close',()=>{const k=d.returnValue;if(T[k]){edit(k);icons()}},{once:true});
+ d.addEventListener('close',()=>{const k=d.returnValue;if(k=='events'){location.hash=k;return}if(T[k]){edit(k);icons()}},{once:true});
 }
 
 function analytics(a='',b=''){
@@ -387,7 +431,7 @@ function settings(){
  <div class="card"><h3>Akun</h3><p>${esc(user.email)}</p><button id="out">Keluar</button></div>
  <form class="card" id="sec"><h3>Keamanan</h3><label>Sandi baru<input name="pw" type="password" minlength="8" required autocomplete="new-password"></label><label>Ulangi sandi baru<input name="pw2" type="password" minlength="8" required autocomplete="new-password"></label><div class="row"><button class="p">Ganti sandi</button><button type="button" id="all">Keluar dari semua perangkat</button></div></form>
  <div class="card"><h3>Data saya</h3><button id="exp">Unduh salinan data (JSON)</button></div>
- <div class="card"><h3>Notifikasi</h3><p>Belum tersedia. VELORA belum mengirim notifikasi.</p></div>`;
+ <div class="card"><h3>Notifikasi</h3><p>Atur kategori di <a href="#notifications" style="color:var(--accent)">halaman Notifikasi</a>. Push dan email belum tersedia.</p></div>`;
  eyes();icons();
  $('#start').onchange=e=>{try{localStorage.start=e.target.value}catch{}say('Disimpan di perangkat ini')};
  document.querySelectorAll('[data-t]').forEach(x=>x.onclick=async()=>{theme(x.dataset.t);settings();if(await saveMeta({theme:x.dataset.t}))say('Tema disimpan di akun')});
