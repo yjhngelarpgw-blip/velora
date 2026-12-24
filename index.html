@@ -39,7 +39,7 @@ main{flex:1;min-width:0;max-width:1120px;padding:32px}
 .split{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:20px;color:var(--mute);font-size:13px}.stats b{display:block;font-size:19px;font-weight:600;color:var(--text)}
 input,select,textarea,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
-label{display:block;margin-bottom:12px}label[hidden]{display:none}label>*{display:block;width:100%;margin-top:4px}textarea{min-height:140px}
+label{display:block;margin-bottom:12px}label[hidden]{display:none}label:not(.chk)>*{display:block;width:100%;margin-top:4px}textarea{min-height:140px}
 button{display:inline-flex;gap:8px;align-items:center;justify-content:center;cursor:pointer;transition:background .15s}button:hover{background:var(--soft)}
 button.p{background:var(--blue);border-color:var(--blue);color:#fff}button.p:hover{filter:brightness(1.1)}button.bad{color:#EF6262}button:disabled{opacity:.5;cursor:wait}
 :focus-visible{outline:2px solid var(--blue);outline-offset:2px}
@@ -80,6 +80,7 @@ nav{background:linear-gradient(180deg,var(--bg2),var(--card))}
 #bar{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));padding:8px;border-radius:24px;background:var(--card);border:1px solid var(--line);box-shadow:0 8px 24px #0005;z-index:5;width:auto;top:auto;overflow:visible}
 #bar a,#bar button{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;border:0;background:none;padding:6px 0;border-radius:16px}#bar a.on{background:var(--soft)}
 #bar button svg{box-sizing:content-box;width:24px;height:24px;padding:12px;margin-top:-28px;border-radius:50%;background:var(--blue);color:#fff}#msg{bottom:104px}}
+.chk{display:flex;gap:8px;align-items:center;flex:1;margin:0}.chk input{width:auto;display:inline;margin:0}.split{align-items:start}.split .card{margin:0}.split{margin-bottom:16px}
 </style><script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js"></script>
 </head><body>
 <div id="root">Memuat…</div><div id="msg" role="status" hidden></div><dialog id="dlg"></dialog>
@@ -90,13 +91,13 @@ const SUPABASE_KEY = 'sb_publishable_X9HqExMkCKHAoJiRd9EZOw_1fCjy8Z4';
 const DONE = 'status:select:Belum|Selesai';
 // tabel: [judul menu, grup, kolom "nama:tipe:opsi", label]  (tabel yang dirujuk harus ditulis lebih dulu)
 const T = {
- tasks:['Tugas','WORKSPACE','title:text due:date '+DONE,'Judul,Tenggat,Status'],
+ tasks:['Tugas','WORKSPACE','title:text due:date status:select:Belum|Dikerjakan|Selesai','Judul,Tenggat,Status'],
  events:['Kalender','WORKSPACE','title:text date:date time:time','Acara,Tanggal,Jam'],
  transactions:['Transaksi','KEUANGAN','type:select:Pemasukan|Pengeluaran amount:money category:text date:date description:text','Jenis,Jumlah,Kategori,Tanggal,Keterangan'],
  budgets:['Anggaran','KEUANGAN','category:text month:month amount:money','Kategori (atau Semua),Bulan,Batas'],
  savings_goals:['Tabungan','KEUANGAN','title:text target:money saved:number','Tujuan,Target,Terkumpul'],
  documents:['Dokumen','AKADEMIK','title:text category:select:Makalah|Tugas_Sekolah|Artikel|Laporan|Penelitian|Lainnya status:select:Draf|Dikerjakan|Selesai content:textarea','Judul,Kategori,Status,Isi'],
- research_projects:['Proyek Riset','AKADEMIK','title:text kind:select:Skripsi|Jurnal','Judul,Jenis'],
+ research_projects:['Proyek Riset','AKADEMIK','title:text kind:select:Skripsi|Jurnal due:date','Judul,Jenis,Tenggat'],
  research_chapters:['Bab','AKADEMIK','project_id:ref:research_projects section:select:Judul|Abstrak|I_Pendahuluan|II_Tinjauan_Pustaka|III_Metodologi|IV_Hasil_dan_Pembahasan|V_Kesimpulan|Daftar_Pustaka|Bagian_Artikel progress:percent content:textarea','Proyek,Bagian,Progres %,Isi'],
  refs:['Referensi','AKADEMIK','authors:text year:number title:text source:text doi:text category:text project_id:ref:research_projects','Penulis,Tahun,Judul,Sumber,DOI,Kategori,Proyek'],
  learning_subjects:['Mata Pelajaran','BELAJAR','title:text','Nama'],
@@ -133,6 +134,7 @@ try{theme(localStorage.theme)}catch{theme()}
 
 const ready=!SUPABASE_URL.startsWith('ISI');
 const db=ready&&supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+let PREFS={};
 let user, D={}, charts=[], recovering=false;
 
 function eyes(){
@@ -165,6 +167,7 @@ function authView(){
 
 async function load(){
  D.failed=false;
+ PREFS=(await db.from('user_preferences').select('data').maybeSingle()).data?.data||{};
  const res=await Promise.all(Object.keys(T).map(t=>db.from(t).select('*').order('created_at',{ascending:false}))); // shortcut: maks 1000 baris per tabel; tambah paginasi jika lebih
  Object.keys(T).forEach((t,i)=>{D[t]=res[i].data||[];if(res[i].error)D.failed=true,say('Gagal memuat '+T[t][0]+': '+res[i].error.message,1)});
 }
@@ -221,7 +224,7 @@ async function done({error}){if(error)return say(error.message,1);await load();r
 function edit(t,r={}){
  const d=$('#dlg');
  d.innerHTML=`<form><h3>${T[t][0]}</h3>${F(t).map(f=>{
-  const v=r[f.n]??(f.type=='date'?today():''),req=['title','amount','type','target','month','date'].includes(f.n)||t=='budgets'?'required':'';
+  const v=r[f.n]??(f.type=='date'&&f.n!='due'?today():''),req=['title','amount','type','target','month','date'].includes(f.n)||t=='budgets'?'required':'';
   const c=f.type=='textarea'?`<textarea name="${f.n}">${esc(v)}</textarea>`:f.type=='select'||f.type=='ref'?`<select name="${f.n}">${(f.type=='ref'?[['','-'],...D[f.o].map(x=>[x.id,x.title])]:f.o.split('|').map(o=>[o,o.replace(/_/g,' ')])).map(([k,l])=>`<option value="${k}" ${k==v?'selected':''}>${esc(l)}</option>`).join('')}</select>`:`<input name="${f.n}" type="${f.type=='money'||f.type=='percent'?'number':f.type}" ${f.type=='money'?'min="1" step="1"':f.type=='percent'?'min="0" max="100"':'min="0"'} value="${esc(v)}" ${req}>`;
   return `<label>${f.label}${c}</label>`}).join('')}<div class="row"><button class="p">Simpan</button><button type="button" id="x">Batal</button></div></form>`;
  d.showModal();$('#x').onclick=()=>d.close();
@@ -238,19 +241,51 @@ const CATS=[['tasks','Tugas','square-check','#4f9dff'],['transactions','Keuangan
 const link=([h,l,i,c])=>`<a href="#${h}" style="--c:${c}">${ic(i)}${l}</a>`;
 const table=(rows,empty)=>rows.length?`<table>${rows.map(r=>`<tr>${r.map(x=>`<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</table>`:`<div class="empty">${empty}</div>`;
 function deadlines(){
- return [...D.tasks.filter(x=>x.status!='Selesai').map(x=>[x.title,'Tugas',x.due]),...D.events.map(x=>[x.title,'Acara',x.date]),...D.study_sessions.filter(x=>x.status!='Selesai').map(x=>[x.title,'Belajar',x.date])].filter(x=>x[2]).sort((a,b)=>a[2].localeCompare(b[2]));
+ return [...D.tasks.filter(x=>x.status!='Selesai').map(x=>[x.title,'Tugas',x.due]),...D.events.map(x=>[x.title,'Acara',x.date]),...D.study_sessions.filter(x=>x.status!='Selesai').map(x=>[x.title,'Belajar',x.date]),...D.research_projects.map(x=>[x.title,'Riset',x.due])].filter(x=>x[2]).sort((a,b)=>a[2].localeCompare(b[2]));
+}
+const WIDGETS={overview:'Ringkasan hari ini',shortcuts:'Shortcut',tasks:'Progres tugas',finance:'Keuangan',learning:'Belajar',deadlines:'Tenggat mendatang',activity:'Aktivitas terbaru',news:'Pengumuman'};
+function layout(){
+ const saved=(PREFS.widgets||[]).filter(w=>WIDGETS[w.id]);
+ return [...saved,...Object.keys(WIDGETS).filter(id=>!saved.some(w=>w.id==id)).map(id=>({id,on:true}))];
+}
+function customize(list=layout().map(w=>({...w}))){
+ const d=$('#dlg');
+ d.innerHTML=`<h3>Atur dashboard</h3>${list.map((w,i)=>`<div class="row"><label class="chk"><input type="checkbox" data-c="${i}" ${w.on?'checked':''}>${WIDGETS[w.id]}</label><button data-m="${i}" data-by="-1" aria-label="Naikkan ${WIDGETS[w.id]}" ${i?'':'disabled'}>↑</button><button data-m="${i}" data-by="1" aria-label="Turunkan ${WIDGETS[w.id]}" ${i<list.length-1?'':'disabled'}>↓</button></div>`).join('')}<div class="row"><button class="p" id="sv">Simpan</button><button id="def">Kembalikan awal</button><button id="x">Batal</button></div>`;
+ if(!d.open)d.showModal();
+ d.querySelectorAll('[data-c]').forEach(c=>c.onchange=()=>list[c.dataset.c].on=c.checked);
+ d.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{const i=+b.dataset.m,j=i+ +b.dataset.by;[list[i],list[j]]=[list[j],list[i]];customize(list)});
+ $('#x').onclick=()=>d.close();
+ $('#def').onclick=()=>customize(Object.keys(WIDGETS).map(id=>({id,on:true})));
+ $('#sv').onclick=async e=>{
+  e.target.disabled=true;const data={...PREFS,widgets:list};
+  const {error}=await db.from('user_preferences').upsert({user_id:user.id,data,updated_at:new Date().toISOString()});
+  if(error){e.target.disabled=false;return say('Gagal menyimpan: '+error.message,1)}
+  PREFS=data;d.close();render();say('Susunan disimpan');
+ };
 }
 function home(){
  const m=user.user_metadata||{},name=m.name||user.email.split('@')[0],h=new Date().getHours(),t=today();
  const done=D.tasks.filter(x=>x.status=='Selesai').length,total=D.tasks.length,pct=total?Math.round(done/total*100):0;
  const all=deadlines(),due=all.filter(x=>x[2]<=t),next=all.filter(x=>x[2]>=t).slice(0,5),focus=next.find(x=>x[1]=='Tugas');
  const recent=Object.keys(T).flatMap(k=>D[k].map(x=>[x.updated_at||x.created_at||'',x.title||x.category||x.description||'Tanpa judul',T[k][0]])).filter(x=>x[0]).sort((a,b)=>b[0].localeCompare(a[0])).slice(0,5);
+ const nums=a=>`<div class="stats">${a.map(([k,v])=>`<div>${k}<b>${v}</b></div>`).join('')}</div>`;
+ const count=v=>D.tasks.filter(x=>x.status==v).length,tx=D.transactions,month=t.slice(0,7),sess=D.study_sessions;
+ const W={
+  overview:nums([['Tugas',total],['Selesai',done],['Tertunda',total-done],['Jadwal belajar',sess.filter(x=>x.date==t).length]])+table(all.filter(x=>x[2]==t),'Tidak ada jadwal hari ini.'),
+  shortcuts:`<div class="quick">${[['events','Kalender','calendar','#f472a8'],['notes','Catatan','sticky-note','#F5B942'],['savings_goals','Tabungan','piggy-bank','#22C58B'],['study_sessions','Sesi belajar','timer','#4f9dff'],['workspace','Lainnya','layout-grid','#A78BFA']].map(link).join('')}</div>`,
+  tasks:total?nums([['Total',total],['Selesai',done],['Dikerjakan',count('Dikerjakan')],['Belum',count('Belum')],['Penyelesaian',pct+'%']]):'<div class="empty">Belum ada tugas.</div>',
+  finance:(tx.length?nums([['Pemasukan',rp(sum(tx.filter(x=>x.type=='Pemasukan')))],['Pengeluaran',rp(sum(tx.filter(x=>x.type=='Pengeluaran')))],['Saldo',rp(balance(tx))]]):'<div class="empty">Belum ada transaksi.</div>')+table([...D.budgets.filter(x=>x.month==month).map(x=>['Anggaran '+x.category,used(x)]),...D.savings_goals.map(x=>['Tabungan '+x.title,rp(x.saved||0)+' / '+rp(x.target)])],'Belum ada anggaran atau target tabungan.'),
+  learning:nums([['Mata pelajaran',D.learning_subjects.length],['Materi selesai',`${D.learning_materials.filter(x=>x.status=='Selesai').length}/${D.learning_materials.length}`],['Sesi selesai',`${sess.filter(x=>x.status=='Selesai').length}/${sess.length}`]])+table(D.learning_goals.map(x=>[x.title,`${x.achieved||0} / ${x.target||0}`]),'Belum ada target belajar.'),
+  deadlines:table(all.filter(x=>x[2]>t||(x[2]<t&&x[1]!='Acara')).slice(0,6).map(x=>[x[0],x[1],x[2],x[2]<t?'Terlambat':'Mendatang']),'Tidak ada tenggat.'),
+  activity:table(recent.map(x=>[x[1],x[2],new Date(x[0]).toLocaleDateString('id-ID')]),'Belum ada aktivitas.'),
+  news:'VELORA 2.2: widget dashboard bisa diatur, ada tenggat riset dan status Dikerjakan.'
+ };
  $('main').innerHTML=`<div class="head"><a class="av" href="#account" aria-label="Buka profil">${esc(name[0].toUpperCase())}</a><div class="grow">Selamat ${h<11?'pagi':h<15?'siang':h<18?'sore':'malam'}<h1>${esc(name)}</h1></div><a href="#explore" aria-label="Cari">${ic('search')}</a><button id="bell" aria-label="${due.length} tenggat jatuh tempo">${ic('bell')}${due.length||''}</button></div>
  <div class="hero"><span>Fokus hari ini</span><h2>${esc(focus?focus[0]:'Belum ada tugas mendatang')}</h2><span>${done} dari ${total} tugas selesai (${pct}%)</span><progress max="100" value="${pct}" aria-label="Progres tugas"></progress></div>
  <div class="chips">${CATS.map(link).join('')}</div>
- <div class="card quick">${[['events','Kalender','calendar','#f472a8'],['notes','Catatan','sticky-note','#F5B942'],['savings_goals','Tabungan','piggy-bank','#22C58B'],['study_sessions','Sesi belajar','timer','#4f9dff'],['workspace','Lainnya','layout-grid','#A78BFA']].map(link).join('')}</div>
- <div class="card"><h3>${ic('megaphone')} Pengumuman</h3>VELORA 2.1: dashboard baru, menu Analitik, dan navigasi bawah di HP.</div>
- <div class="split"><div class="card"><h3>Hari ini</h3>${table(all.filter(x=>x[2]==t),'Tidak ada jadwal hari ini.')}</div><div class="card"><h3>Mendatang</h3>${table(next,'Tidak ada agenda.')}</div><div class="card"><h3>Aktivitas terbaru</h3>${table(recent.map(x=>[x[1],x[2],new Date(x[0]).toLocaleDateString('id-ID')]),'Belum ada aktivitas.')}</div></div>`;
+ <div class="row"><button id="add2" class="p">${ic('plus')}Tambah cepat</button><button id="cus">${ic('sliders-horizontal')}Atur dashboard</button></div>
+ <div class="split">${layout().filter(w=>w.on).map(w=>`<div class="card"><h3>${WIDGETS[w.id]}</h3>${W[w.id]}</div>`).join('')}</div>`;
+ $('#add2').onclick=create;$('#cus').onclick=()=>customize();
  $('#bell').onclick=()=>{const d=$('#dlg');d.innerHTML=`<form method="dialog"><h3>Jatuh tempo</h3>${table(due,'Tidak ada yang jatuh tempo.')}<button>Tutup</button></form>`;d.showModal()};
  ['avatar','banner'].forEach(async k=>{
   if(!m[k])return;
