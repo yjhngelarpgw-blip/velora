@@ -35,7 +35,7 @@ main{flex:1;min-width:0;max-width:1120px;padding:32px}
 .split{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:20px;color:var(--mute);font-size:13px}.stats b{display:block;font-size:19px;font-weight:600;color:var(--text)}
 input,select,textarea,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
-label{display:block;margin-bottom:12px}label>*{display:block;width:100%;margin-top:4px}textarea{min-height:140px}
+label{display:block;margin-bottom:12px}label[hidden]{display:none}label>*{display:block;width:100%;margin-top:4px}textarea{min-height:140px}
 button{display:inline-flex;gap:8px;align-items:center;justify-content:center;cursor:pointer;transition:background .15s}button:hover{background:var(--soft)}
 button.p{background:var(--blue);border-color:var(--blue);color:#fff}button.p:hover{filter:brightness(1.1)}button.bad{color:#EF6262}button:disabled{opacity:.5;cursor:wait}
 :focus-visible{outline:2px solid var(--blue);outline-offset:2px}
@@ -53,6 +53,9 @@ dialog{width:min(560px,94vw);padding:24px;background:var(--card);color:var(--tex
 .avatar{width:96px;height:96px;border-radius:50%;background:var(--card) center/cover;border:4px solid var(--bg);margin:-48px 0 8px 20px;display:grid;place-items:center;font-size:32px;font-weight:600}
 dialog img{display:block;width:100%;aspect-ratio:4/1;object-fit:cover;border-radius:8px;margin-bottom:16px}
 dialog img.round{width:160px;aspect-ratio:1;border-radius:50%;margin-inline:auto}
+.pw{display:block;position:relative}.pw input{display:block;width:100%;padding-right:48px}
+.pw button{position:absolute;right:4px;top:50%;translate:0 -50%;border:0;background:none;padding:6px 8px}
+.pw button:has(i[data-lucide])::after{content:attr(title)}
 </style><script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js"></script>
 </head><body>
 <div id="root">Memuat…</div><div id="msg" role="status" hidden></div><dialog id="dlg"></dialog>
@@ -107,14 +110,27 @@ const ready=!SUPABASE_URL.startsWith('ISI');
 const db=ready&&supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 let user, D={}, charts=[], recovering=false;
 
+function eyes(){
+ document.querySelectorAll('input[type=password]').forEach(i=>{
+  const w=document.createElement('span'),b=document.createElement('button');
+  w.className='pw';b.type='button';i.before(w);w.append(i,b);
+  const set=show=>{i.type=show?'text':'password';b.title=show?'Sembunyikan':'Lihat';b.setAttribute('aria-label',(show?'Sembunyikan':'Lihat')+' kata sandi');b.innerHTML=ic(show?'eye-off':'eye');icons()};
+  set(false);b.onclick=()=>set(i.type=='password');
+ });
+}
 function authView(){
  $('#root').innerHTML=`<div id="auth">${logo}<p>BEYOND PRODUCTIVITY.</p>${ready?`<form class="card">
- <label>Email<input name="email" type="email" required></label><label>Kata sandi<input name="pw" type="password" minlength="8"></label>
+ <label>Email<input name="email" type="email" required></label><label>Kata sandi<input name="pw" type="password" minlength="8"></label><label id="c" hidden>Konfirmasi kata sandi<input name="pw2" type="password" minlength="8" autocomplete="new-password"></label>
  <div class="row"><button class="p" value="in">Masuk</button><button value="up">Daftar</button><button value="reset">Lupa sandi</button></div></form>`:'<div class="card">Isi SUPABASE_URL dan SUPABASE_KEY di dalam file ini (lihat panduan di bagian atas file).</div>'}
  </div>`;
+ eyes();
  if(ready)$('form').onsubmit=async e=>{
-  e.preventDefault();const {email,pw}=Object.fromEntries(new FormData(e.target)),a=e.submitter.value,to=location.origin+location.pathname;
+  e.preventDefault();const {email,pw,pw2}=Object.fromEntries(new FormData(e.target)),a=e.submitter.value,to=location.origin+location.pathname;
   if(a!='reset'&&!pw)return say('Isi kata sandi',1);
+  if(a=='up'){
+   if($('#c').hidden){$('#c').hidden=false;$('[name=pw2]').focus();return say('Ulangi kata sandi, lalu tekan Daftar lagi')}
+   if(pw!=pw2)return say('Kedua sandi tidak sama',1);
+  }
   const btn=e.submitter;btn.disabled=true;
   const {data,error}=a=='in'?await db.auth.signInWithPassword({email,password:pw}):a=='up'?await db.auth.signUp({email,password:pw,options:{emailRedirectTo:to}}):await db.auth.resetPasswordForEmail(email,{redirectTo:to});
   btn.disabled=false;
@@ -259,6 +275,7 @@ function settings(){
  <div class="card"><h3>Akun</h3><p>${esc(user.email)}</p><button id="out">Keluar</button></div>
  <form class="card" id="sec"><h3>Keamanan</h3><label>Sandi baru<input name="pw" type="password" minlength="8" required autocomplete="new-password"></label><label>Ulangi sandi baru<input name="pw2" type="password" minlength="8" required autocomplete="new-password"></label><div class="row"><button class="p">Ganti sandi</button><button type="button" id="all">Keluar dari semua perangkat</button></div></form>
  <div class="card"><h3>Notifikasi</h3><p>Belum tersedia. VELORA belum mengirim notifikasi.</p></div>`;
+ eyes();icons();
  $('#start').onchange=e=>{try{localStorage.start=e.target.value}catch{}say('Disimpan di perangkat ini')};
  $('#th').onclick=()=>theme(document.documentElement.dataset.theme=='dark'?'light':'dark');
  $('#out').onclick=()=>db.auth.signOut();
