@@ -1,0 +1,207 @@
+<!doctype html>
+<!--
+VELORA - BEYOND PRODUCTIVITY. (satu file)
+
+SETUP (pemula):
+1. Buat proyek di supabase.com.
+2. Project Settings > API: salin Project URL dan anon/publishable key ke SUPABASE_URL dan SUPABASE_KEY di bawah.
+   JANGAN pernah menaruh service_role key di sini.
+3. Buka file ini di browser > salin SQL yang tampil di halaman login > Supabase > SQL Editor > Run (sekali saja, di proyek kosong).
+4. GitHub: buat repo "velora", upload file ini sebagai index.html, Settings > Pages > Deploy from branch main.
+5. Supabase > Authentication > URL Configuration: isi Site URL dengan alamat GitHub Pages.
+6. Uji keamanan: daftar 2 akun; data akun A tidak boleh terlihat di akun B.
+
+Batasan: belum ada upload file, format MLA/Chicago, dan riwayat setoran tabungan. Maks. 1000 baris per tabel.
+-->
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VELORA</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23080D1A'/%3E%3Cpath d='M5 8h6l5 12 5-12h6L16 27z' fill='%2336D5F2'/%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+:root{--bg:#F5F7FC;--card:#fff;--text:#080D1A;--mute:#56627a;--line:#dbe1ee;--blue:#3478F6}
+[data-theme=dark]{--bg:#080D1A;--card:#10182B;--text:#F5F7FC;--mute:#8995AA;--line:#253149}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 Manrope,system-ui,sans-serif}
+#app{display:flex;min-height:100vh}
+nav{width:220px;padding:16px;background:var(--card);border-right:1px solid var(--line);flex:none}
+nav h4{margin:16px 0 4px;font-size:12px;color:var(--mute)}
+nav a{display:block;padding:6px 10px;border-radius:8px;color:inherit;text-decoration:none}
+nav a.on{background:var(--blue);color:#fff}
+main{flex:1;padding:24px;min-width:0}
+.brand{display:flex;gap:8px;align-items:center;font-weight:800;letter-spacing:3px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:12px;overflow-x:auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:12px}.grid .card{margin:0}.grid b{font-size:22px;display:block}
+input,select,textarea,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+label{display:block;margin-bottom:8px}label>*{display:block;width:100%}textarea{min-height:140px}
+button{cursor:pointer}button.p{background:var(--blue);border-color:var(--blue);color:#fff}
+:focus-visible{outline:2px solid #36D5F2}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+dialog{width:min(560px,94vw);background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+#msg{position:fixed;right:16px;bottom:16px;max-width:90vw;padding:12px 16px;border-radius:8px;color:#fff;z-index:9}
+#auth{max-width:400px;margin:8vh auto;padding:16px}
+@media(max-width:760px){#app{display:block}nav{width:auto;display:flex;overflow-x:auto;gap:4px;white-space:nowrap;align-items:center}nav h4{display:none}main{padding:12px}}
+</style></head><body>
+<div id="root">Memuat…</div><div id="msg" role="status" hidden></div><dialog id="dlg"></dialog>
+<script>
+const SUPABASE_URL = 'https://qxtztcosyknahudtoccb.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_X9HqExMkCKHAoJiRd9EZOw_1fCjy8Z4';
+
+const DONE = 'status:select:Belum|Selesai';
+// tabel: [judul menu, grup, kolom "nama:tipe:opsi", label]  (tabel yang dirujuk harus ditulis lebih dulu)
+const T = {
+ tasks:['Tugas','WORKSPACE','title:text due:date '+DONE,'Judul,Tenggat,Status'],
+ events:['Kalender','WORKSPACE','title:text date:date time:time','Acara,Tanggal,Jam'],
+ transactions:['Transaksi','KEUANGAN','type:select:Pemasukan|Pengeluaran amount:money category:text date:date description:text','Jenis,Jumlah,Kategori,Tanggal,Keterangan'],
+ budgets:['Anggaran','KEUANGAN','category:text month:month amount:money','Kategori (atau Semua),Bulan,Batas'],
+ savings_goals:['Tabungan','KEUANGAN','title:text target:money saved:number','Tujuan,Target,Terkumpul'],
+ documents:['Dokumen','AKADEMIK','title:text category:select:Makalah|Tugas_Sekolah|Artikel|Laporan|Penelitian|Lainnya status:select:Draf|Dikerjakan|Selesai content:textarea','Judul,Kategori,Status,Isi'],
+ research_projects:['Proyek Riset','AKADEMIK','title:text kind:select:Skripsi|Jurnal','Judul,Jenis'],
+ research_chapters:['Bab','AKADEMIK','project_id:ref:research_projects section:select:Judul|Abstrak|I_Pendahuluan|II_Tinjauan_Pustaka|III_Metodologi|IV_Hasil_dan_Pembahasan|V_Kesimpulan|Daftar_Pustaka|Bagian_Artikel progress:percent content:textarea','Proyek,Bagian,Progres %,Isi'],
+ refs:['Referensi','AKADEMIK','authors:text year:number title:text source:text doi:text category:text project_id:ref:research_projects','Penulis,Tahun,Judul,Sumber,DOI,Kategori,Proyek'],
+ learning_subjects:['Mata Pelajaran','BELAJAR','title:text','Nama'],
+ learning_materials:['Materi','BELAJAR','title:text subject_id:ref:learning_subjects '+DONE+' content:textarea','Judul,Mapel,Status,Isi'],
+ study_sessions:['Sesi Belajar','BELAJAR','title:text subject_id:ref:learning_subjects date:date time:time minutes:number '+DONE,'Tujuan belajar,Mapel,Tanggal,Mulai,Durasi (menit),Status'],
+ learning_goals:['Target Belajar','BELAJAR','title:text achieved:number target:number','Target,Tercapai,Jumlah target'],
+ notes:['Catatan','WORKSPACE','title:text content:textarea project_id:ref:research_projects material_id:ref:learning_materials','Judul,Isi,Proyek riset,Materi']
+};
+const F = t => T[t][2].split(' ').map((s,i)=>{const [n,type,o]=s.split(':');return {n,type,o,label:T[t][3].split(',')[i]}});
+
+function sql(){
+ const types={date:'date',time:'time',money:'numeric(14,0) check (%>0)',number:'numeric check (%>=0)',percent:'int check (% between 0 and 100)'};
+ return "create function touch() returns trigger language plpgsql as $$begin new.updated_at=now();return new;end$$;\n"+Object.keys(T).map(t=>{
+  const cols=F(t).map(f=>f.n+' '+(f.type=='ref'?`uuid references ${f.o} on delete set null`:(types[f.type]||'text').replace('%',f.n))+(f.n=='title'?' not null':''));
+  const own=['auth.uid()=user_id',...F(t).filter(f=>f.type=='ref').map(f=>`(${t}.${f.n} is null or exists(select 1 from ${f.o} r where r.id=${t}.${f.n} and r.user_id=auth.uid()))`)].join(' and ');
+  return `create table ${t}(id uuid primary key default gen_random_uuid(), user_id uuid not null default auth.uid() references auth.users on delete cascade, created_at timestamptz default now(), updated_at timestamptz default now(), ${cols});
+create index on ${t}(user_id);
+alter table ${t} enable row level security;
+create policy own on ${t} for all to authenticated using (auth.uid()=user_id) with check (${own});
+create trigger touch before update on ${t} for each row execute function touch();`}).join('\n');
+}
+
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const rp=n=>new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(n);
+const sum=(a,k='amount')=>a.reduce((s,x)=>s+Number(x[k]||0),0);
+const balance=a=>sum(a.filter(x=>x.type=='Pemasukan'))-sum(a.filter(x=>x.type=='Pengeluaran'));
+console.assert(balance([{type:'Pemasukan',amount:'5'},{type:'Pengeluaran',amount:2}])==3 && esc('<')=='&#60;','self-check gagal');
+const today=()=>new Date().toLocaleDateString('sv'); // tanggal lokal, bukan UTC
+const logo='<span class="brand"><svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><path d="M2 5h8l6 15 6-15h8L16 30z" fill="#3478F6"/><path d="M10 5l6 15 6-15-6 6z" fill="#36D5F2"/></svg>VELORA</span>';
+function say(m,bad){const e=$('#msg');e.textContent=m;e.style.background=bad?'#c23b3b':'#14805a';e.hidden=false;clearTimeout(say.t);say.t=setTimeout(()=>e.hidden=true,4000)}
+const theme=t=>{document.documentElement.dataset.theme=t;try{localStorage.theme=t}catch{}};
+try{theme(localStorage.theme||'dark')}catch{theme('dark')}
+
+const ready=!SUPABASE_URL.startsWith('ISI');
+const db=ready&&supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+let user, D={}, charts=[], recovering=false;
+
+function authView(){
+ $('#root').innerHTML=`<div id="auth">${logo}<p>BEYOND PRODUCTIVITY.</p>${ready?`<form class="card">
+ <label>Email<input name="email" type="email" required></label><label>Kata sandi<input name="pw" type="password" minlength="8"></label>
+ <div class="row"><button class="p" value="in">Masuk</button><button value="up">Daftar</button><button value="reset">Lupa sandi</button></div></form>`:'<div class="card">Isi SUPABASE_URL dan SUPABASE_KEY di dalam file ini (lihat panduan di bagian atas file).</div>'}
+ <details class="card"><summary>SQL database (jalankan sekali)</summary><textarea readonly>${esc(sql())}</textarea></details></div>`;
+ if(ready)$('form').onsubmit=async e=>{
+  e.preventDefault();const {email,pw}=Object.fromEntries(new FormData(e.target)),a=e.submitter.value,to=location.origin+location.pathname;
+  if(a!='reset'&&!pw)return say('Isi kata sandi',1);
+  const {data,error}=a=='in'?await db.auth.signInWithPassword({email,password:pw}):a=='up'?await db.auth.signUp({email,password:pw,options:{emailRedirectTo:to}}):await db.auth.resetPasswordForEmail(email,{redirectTo:to});
+  if(error)say(error.message,1);else if(a=='reset')say('Cek email untuk reset sandi');else if(a=='up'&&!data.session)say('Cek email untuk verifikasi');
+ };
+}
+
+async function load(){
+ const res=await Promise.all(Object.keys(T).map(t=>db.from(t).select('*').order('created_at',{ascending:false}))); // shortcut: maks 1000 baris per tabel; tambah paginasi jika lebih
+ Object.keys(T).forEach((t,i)=>{D[t]=res[i].data||[];if(res[i].error)say('Gagal memuat '+T[t][0]+': '+res[i].error.message,1)});
+}
+
+function shell(){
+ let g='',links='<a href="#home">Dashboard</a>';
+ Object.keys(T).sort((a,b)=>['WORKSPACE','KEUANGAN','AKADEMIK','BELAJAR'].indexOf(T[a][1])-['WORKSPACE','KEUANGAN','AKADEMIK','BELAJAR'].indexOf(T[b][1])).forEach(t=>{if(T[t][1]!=g)links+=`<h4>${g=T[t][1]}</h4>`;links+=`<a href="#${t}">${T[t][0]}</a>`});
+ $('#root').innerHTML=`<div id="app"><nav>${logo}${links}<h4>AKUN</h4><a href="#account">Profil</a><a href="#out">Keluar</a></nav><main></main></div>`;
+}
+
+function render(){
+ if(!user)return;
+ const p=location.hash.slice(1)||'home';
+ if(p=='out'){location.hash='';return db.auth.signOut()}
+ charts.forEach(c=>c.destroy());charts=[];
+ document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.hash=='#'+p));
+ T[p]?list(p):p=='account'?account():home();
+}
+
+const show=(t,f,v)=>f.type=='ref'?D[f.o].find(x=>x.id==v)?.title||'-':f.type=='money'||f.n=='saved'?rp(v||0):String(v??'').replace(/_/g,' ').slice(0,80);
+
+function list(t){
+ const fs=F(t),dk=fs.find(f=>f.type=='date')?.n;
+ $('main').innerHTML=`<h1>${T[t][0]}</h1><div class="row"><button class="p" id="add">Tambah</button><input id="q" type="search" placeholder="Cari / filter" aria-label="Cari">${dk?'<input id="from" type="date" aria-label="Dari tanggal"><input id="to" type="date" aria-label="Sampai tanggal">':''}${t=='refs'?'<button id="bib">Salin daftar pustaka APA</button>':''}</div><div class="card" id="tb"></div>`;
+ let rows;
+ const draw=()=>{
+  const q=$('#q').value.toLowerCase(),a=$('#from')?.value,b=$('#to')?.value;
+  rows=D[t].filter(r=>fs.map(f=>show(t,f,r[f.n])).join(' ').toLowerCase().includes(q)&&(!a||r[dk]>=a)&&(!b||r[dk]<=b));
+  const vis=fs.filter(f=>f.type!='textarea');
+  $('#tb').innerHTML=rows.length?`<table><tr>${vis.map(f=>`<th>${f.label}</th>`).join('')}<th></th></tr>${rows.map(r=>`<tr>${vis.map(f=>`<td>${esc(show(t,f,r[f.n]))}</td>`).join('')}<td><button data-e="${r.id}">Edit</button> <button data-d="${r.id}">Hapus</button>${t=='savings_goals'?` <button data-s="${r.id}">Setor</button> ${Math.round(r.saved/r.target*100)||0}%`:''}${t=='budgets'?' '+used(r):''}</td></tr>`).join('')}</table>`:'Belum ada data. Tekan Tambah untuk mulai.';
+ };
+ draw();
+ document.querySelectorAll('.row input').forEach(i=>i.oninput=draw);
+ $('#add').onclick=()=>edit(t);
+ $('#tb').onclick=async e=>{
+  const {e:ed,d,s}=e.target.dataset,r=D[t].find(x=>x.id==(ed||d||s));if(!r)return;
+  if(ed)return edit(t,r);
+  if(d){if(confirm('Hapus data ini?'))done(await db.from(t).delete().eq('id',d));return}
+  const n=Number(prompt('Jumlah setoran (Rp)'));if(n>0)done(await db.from(t).update({saved:Number(r.saved||0)+n}).eq('id',s));
+ };
+ if(t=='refs')$('#bib').onclick=()=>navigator.clipboard.writeText(rows.map(r=>[r.authors,r.year&&`(${r.year}).`,r.title&&r.title+'.',r.source&&r.source+'.',r.doi&&'https://doi.org/'+r.doi.replace(/^.*doi\.org\//,'')].filter(Boolean).join(' ')).sort().join('\n')).then(()=>say('Disalin. Periksa lagi format APA-nya.'));
+}
+const used=b=>{const u=sum(D.transactions.filter(x=>x.type=='Pengeluaran'&&x.date?.startsWith(b.month)&&(b.category=='Semua'||x.category==b.category))),p=Math.round(u/b.amount*100)||0;return `${rp(u)} (${p}%)${p>=100?' MELEBIHI':p>=80?' hampir habis':''}`};
+
+async function done({error}){if(error)return say(error.message,1);await load();render();say('Tersimpan')}
+
+function edit(t,r={}){
+ const d=$('#dlg');
+ d.innerHTML=`<form><h3>${T[t][0]}</h3>${F(t).map(f=>{
+  const v=r[f.n]??(f.type=='date'?today():''),req=['title','amount','type','target','month','date'].includes(f.n)||t=='budgets'?'required':'';
+  const c=f.type=='textarea'?`<textarea name="${f.n}">${esc(v)}</textarea>`:f.type=='select'||f.type=='ref'?`<select name="${f.n}">${(f.type=='ref'?[['','-'],...D[f.o].map(x=>[x.id,x.title])]:f.o.split('|').map(o=>[o,o.replace(/_/g,' ')])).map(([k,l])=>`<option value="${k}" ${k==v?'selected':''}>${esc(l)}</option>`).join('')}</select>`:`<input name="${f.n}" type="${f.type=='money'||f.type=='percent'?'number':f.type}" ${f.type=='money'?'min="1" step="1"':f.type=='percent'?'min="0" max="100"':'min="0"'} value="${esc(v)}" ${req}>`;
+  return `<label>${f.label}${c}</label>`}).join('')}<div class="row"><button class="p">Simpan</button><button type="button" id="x">Batal</button></div></form>`;
+ d.showModal();$('#x').onclick=()=>d.close();
+ d.querySelector('form').onsubmit=async e=>{
+  e.preventDefault();const b=e.submitter;b.disabled=true; // cegah data ganda
+  const v=Object.fromEntries([...new FormData(e.target)].map(([k,x])=>[k,x===''?null:x]));
+  const res=await(r.id?db.from(t).update(v).eq('id',r.id):db.from(t).insert(v));
+  if(res.error){b.disabled=false;return say(res.error.message,1)}
+  d.close();done(res);
+ };
+}
+
+function home(a='',b=''){
+ const f=(t,k)=>D[t].filter(x=>{const d=(x[k]||'').slice(0,10);return(!a||d>=a)&&(!b||d<=b)});
+ const tx=f('transactions','date'),tk=f('tasks','created_at'),ss=f('study_sessions','date').filter(x=>x.status=='Selesai'),dc=f('documents','created_at');
+ const pct=(x,n)=>n?Math.round(x/n*100)+'%':'-',ok=x=>x.filter(y=>y.status=='Selesai').length;
+ const month=today().slice(0,7);
+ const stats=[['Saldo total',rp(balance(D.transactions))],['Pemasukan',rp(sum(tx.filter(x=>x.type=='Pemasukan')))],['Pengeluaran',rp(sum(tx.filter(x=>x.type=='Pengeluaran')))],['Belanja bulan ini',rp(sum(D.transactions.filter(x=>x.type=='Pengeluaran'&&x.date?.startsWith(month))))],['Tabungan',pct(sum(D.savings_goals,'saved'),sum(D.savings_goals,'target'))],['Tugas selesai',`${ok(tk)}/${tk.length} (${pct(ok(tk),tk.length)})`],['Dokumen selesai',`${ok(dc)}/${dc.length}`],['Progres riset',pct(sum(D.research_chapters,'progress'),D.research_chapters.length*100)],['Belajar',`${ss.length} sesi, ${sum(ss,'minutes')} mnt`],['Materi selesai',`${ok(D.learning_materials)}/${D.learning_materials.length}`]];
+ const next=[...D.tasks.filter(x=>x.status!='Selesai').map(x=>[x.due,'Tugas',x.title]),...D.events.map(x=>[x.date,'Acara',x.title]),...D.study_sessions.filter(x=>x.status!='Selesai').map(x=>[x.date,'Belajar',x.title])].filter(x=>x[0]>=today()).sort().slice(0,8);
+ $('main').innerHTML=`<h1>Dashboard</h1><div class="row">Periode <input id="a" type="date" value="${a}" aria-label="Dari"><input id="b" type="date" value="${b}" aria-label="Sampai"></div><div class="grid">${stats.map(([k,v])=>`<div class="card">${k}<b>${v}</b></div>`).join('')}</div><div class="card"><h3>Agenda mendatang</h3>${next.map(x=>esc(x.join(' · '))).join('<br>')||'Tidak ada agenda.'}</div><div class="card"><h3>Pemasukan vs pengeluaran per bulan</h3><canvas id="c1"></canvas></div><div class="card"><h3>Pengeluaran per kategori</h3><div style="max-width:340px"><canvas id="c2"></canvas></div></div>`;
+ charts.forEach(c=>c.destroy());
+ const ms=[...new Set(tx.map(x=>x.date?.slice(0,7)))].sort(),out=tx.filter(x=>x.type=='Pengeluaran'),cs=[...new Set(out.map(x=>x.category||'Lainnya'))];
+ charts=[new Chart($('#c1'),{type:'bar',data:{labels:ms,datasets:[['Pemasukan','#22C58B'],['Pengeluaran','#EF6262']].map(([l,c])=>({label:l,backgroundColor:c,data:ms.map(m=>sum(tx.filter(x=>x.type==l&&x.date?.startsWith(m))))}))}}),
+  new Chart($('#c2'),{type:'doughnut',data:{labels:cs,datasets:[{data:cs.map(c=>sum(out.filter(x=>(x.category||'Lainnya')==c))),backgroundColor:['#3478F6','#36D5F2','#22C58B','#F5B942','#EF6262','#8995AA']}]}})];
+ $('#a').onchange=$('#b').onchange=()=>home($('#a').value,$('#b').value);
+}
+
+function account(){
+ $('main').innerHTML=`<h1>Profil dan Pengaturan</h1><form class="card"><p>${esc(user.email)}</p><label>Nama<input name="name" value="${esc(user.user_metadata?.name)}"></label><label>Sandi baru (opsional)<input name="pw" type="password" minlength="8" autocomplete="new-password"></label><button class="p">Simpan</button></form><button id="th">Ganti tema gelap/terang</button>`;
+ $('#th').onclick=()=>theme(document.documentElement.dataset.theme=='dark'?'light':'dark');
+ $('form').onsubmit=async e=>{e.preventDefault();const {name,pw}=Object.fromEntries(new FormData(e.target));const {data,error}=await db.auth.updateUser({data:{name},...(pw&&{password:pw})});if(error)return say(error.message,1);user=data.user;say('Profil tersimpan')};
+}
+
+async function start(u){
+ if(u?.id==user?.id&&u)return;
+ user=u;D={};$('#dlg').close();
+ if(!u)return authView();
+ $('#root').textContent='Memuat…';await load();shell();
+ if(recovering){recovering=false;location.hash='account';say('Isi sandi baru lalu Simpan')}
+ render();
+}
+onhashchange=render;
+if(ready)db.auth.onAuthStateChange((ev,s)=>{if(ev=='PASSWORD_RECOVERY')recovering=true;setTimeout(()=>start(s?.user||null))});
+if(!ready||!window.supabase)authView();
+</script></body></html>
