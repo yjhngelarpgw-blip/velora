@@ -10,7 +10,7 @@ SETUP (pemula):
 5. Supabase > Authentication > URL Configuration: isi Site URL dengan alamat GitHub Pages.
 6. Uji keamanan: daftar 2 akun; data akun A tidak boleh terlihat di akun B.
 
-Batasan: belum ada upload file, format MLA/Chicago, dan riwayat setoran tabungan. Maks. 1000 baris per tabel.
+Batasan: belum ada upload dokumen, format MLA/Chicago, dan riwayat setoran tabungan. Maks. 1000 baris per tabel.
 -->
 <html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>VELORA</title>
@@ -49,6 +49,10 @@ dialog{width:min(560px,94vw);padding:24px;background:var(--card);color:var(--tex
 #auth{max-width:400px;margin:8vh auto;padding:16px}
 @media(max-width:760px){#app{display:block}nav{width:auto;display:flex;overflow-x:auto;gap:4px;white-space:nowrap;align-items:center;position:sticky;top:0;z-index:2;border:0;border-bottom:1px solid var(--line)}nav h4{display:none}main{padding:16px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.banner{aspect-ratio:4/1;border-radius:12px;background:var(--soft) center/cover}
+.avatar{width:96px;height:96px;border-radius:50%;background:var(--card) center/cover;border:4px solid var(--bg);margin:-48px 0 8px 20px;display:grid;place-items:center;font-size:32px;font-weight:600}
+dialog img{display:block;width:100%;aspect-ratio:4/1;object-fit:cover;border-radius:8px;margin-bottom:16px}
+dialog img.round{width:160px;aspect-ratio:1;border-radius:50%;margin-inline:auto}
 </style><script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js"></script>
 </head><body>
 <div id="root">Memuat…</div><div id="msg" role="status" hidden></div><dialog id="dlg"></dialog>
@@ -126,7 +130,7 @@ async function load(){
 function shell(){
  let g='',links=`<a href="#home">${ic('layout-dashboard')}Dashboard</a>`;
  Object.keys(T).sort((a,b)=>['WORKSPACE','KEUANGAN','AKADEMIK','BELAJAR'].indexOf(T[a][1])-['WORKSPACE','KEUANGAN','AKADEMIK','BELAJAR'].indexOf(T[b][1])).forEach(t=>{if(T[t][1]!=g)links+=`<h4>${GROUP[g=T[t][1]]}</h4>`;links+=`<a href="#${t}">${ic(ICON[t])}${T[t][0]}</a>`});
- $('#root').innerHTML=`<div id="app"><nav>${logo}${links}<h4>Akun</h4><a href="#account">${ic('user')}Profil</a><a href="#out">${ic('log-out')}Keluar</a></nav><main></main></div>`;icons();
+ $('#root').innerHTML=`<div id="app"><nav>${logo}${links}<h4>Akun</h4><a href="#account">${ic('user')}Profil</a><a href="#settings">${ic('settings')}Pengaturan</a><a href="#out">${ic('log-out')}Keluar</a></nav><main></main></div>`;icons();
 }
 
 function render(){
@@ -135,7 +139,7 @@ function render(){
  if(p=='out'){location.hash='';return db.auth.signOut()}
  charts.forEach(c=>c.destroy());charts=[];
  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.hash=='#'+p));
- T[p]?list(p):p=='account'?account():home();icons();
+ T[p]?list(p):p=='account'?account():p=='settings'?settings():home();icons();
 }
 
 const show=(t,f,v)=>f.type=='ref'?D[f.o].find(x=>x.id==v)?.title||'-':f.type=='money'||f.n=='saved'?rp(v||0):String(v??'').replace(/_/g,' ').slice(0,80);
@@ -196,10 +200,73 @@ function home(a='',b=''){
  $('#a').onchange=$('#b').onchange=()=>home($('#a').value,$('#b').value);
 }
 
+const BUCKET='profile', EXT={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'};
+async function saveMeta(data){
+ const res=await db.auth.updateUser({data});
+ if(res.error){say(res.error.message,1);return false}
+ user=res.data.user;return true;
+}
 function account(){
- $('main').innerHTML=`<h1>Profil dan Pengaturan</h1><form class="card"><p>${esc(user.email)}</p><label>Nama<input name="name" value="${esc(user.user_metadata?.name)}"></label><label>Sandi baru (opsional)<input name="pw" type="password" minlength="8" autocomplete="new-password"></label><button class="p">Simpan</button></form><button id="th">Ganti tema gelap/terang</button>`;
+ const m=user.user_metadata||{}, tgl=d=>d?new Date(d).toLocaleDateString('id-ID',{dateStyle:'long'}):'-';
+ const filled=['name','bio','avatar','banner'].filter(k=>m[k]).length;
+ const btns=(k,l)=>`<button data-up="${k}">${ic('upload')}Ganti ${l}</button>${m[k]?`<button class="bad" data-rm="${k}">Hapus ${l}</button>`:''}`;
+ $('main').innerHTML=`<h1>Profil</h1><div class="banner" id="banner"></div><div class="avatar" id="avatar">${esc((m.name||user.email||'?')[0].toUpperCase())}</div>
+ <h3>${esc(m.name||'Belum ada nama')}</h3><p>${esc(m.bio||'Belum ada bio.')}</p>
+ <div class="row">${btns('avatar','foto')}${btns('banner','banner')}<input id="file" type="file" accept="image/jpeg,image/png,image/webp" hidden></div>
+ <form class="card" id="pf"><h3>Edit profil</h3><label>Nama<input name="name" maxlength="60" value="${esc(m.name)}"></label><label>Bio<textarea name="bio" maxlength="200">${esc(m.bio)}</textarea></label><button class="p">Simpan profil</button></form>
+ <div class="card"><h3>Informasi akun</h3><p>Email: ${esc(user.email)}<br>Bergabung: ${tgl(user.created_at)}<br>Masuk terakhir: ${tgl(user.last_sign_in_at)}<br>Kelengkapan profil: ${filled*25}%</p></div>`;
+ icons();
+ ['avatar','banner'].forEach(async k=>{
+  if(!m[k])return;
+  const {data,error}=await db.storage.from(BUCKET).createSignedUrl(m[k],3600), el=$('#'+k);
+  if(error)return say('Gambar gagal dimuat: '+error.message,1);
+  if(el){el.style.backgroundImage=`url("${data.signedUrl}")`;if(k=='avatar')el.textContent=''}
+ });
+ $('#pf').onsubmit=async e=>{e.preventDefault();e.submitter.disabled=true;if(await saveMeta(Object.fromEntries(new FormData(e.target)))){account();say('Profil tersimpan')}else e.submitter.disabled=false};
+ let kind;
+ document.querySelectorAll('[data-up]').forEach(x=>x.onclick=()=>{kind=x.dataset.up;$('#file').click()});
+ document.querySelectorAll('[data-rm]').forEach(x=>x.onclick=async()=>{
+  const k=x.dataset.rm,old=m[k];
+  if(!await ask(k=='avatar'?'Hapus foto profil?':'Hapus banner?'))return;
+  if(await saveMeta({[k]:null})){await db.storage.from(BUCKET).remove([old]);account();say('Gambar dihapus')}
+ });
+ $('#file').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)preview(kind,f)};
+}
+function preview(k,file){
+ if(!EXT[file.type])return say('Pakai gambar JPG, PNG, atau WebP',1);
+ if(file.size>2*1024*1024)return say('Ukuran gambar maksimal 2 MB',1);
+ const d=$('#dlg'),url=URL.createObjectURL(file);
+ d.innerHTML=`<h3>Pratinjau ${k=='avatar'?'foto profil':'banner'}</h3><img class="${k=='avatar'?'round':''}" src="${url}" alt="Pratinjau"><div class="row"><button class="p" id="ok">Simpan</button><button id="x">Batal</button></div>`;
+ d.showModal();
+ d.addEventListener('close',()=>URL.revokeObjectURL(url),{once:true});
+ d.querySelector('img').onerror=()=>{d.close();say('File gambar rusak atau tidak bisa dibaca',1)};
+ $('#x').onclick=()=>d.close();
+ $('#ok').onclick=async e=>{
+  e.target.disabled=true;
+  const path=`${user.id}/${k}-${Date.now()}.${EXT[file.type]}`,old=user.user_metadata?.[k],store=db.storage.from(BUCKET);
+  const {error}=await store.upload(path,file);
+  if(error){e.target.disabled=false;return say('Upload gagal: '+error.message,1)}
+  if(!await saveMeta({[k]:path})){await store.remove([path]);e.target.disabled=false;return}
+  if(old)await store.remove([old]);
+  d.close();if(location.hash=='#account')account();say('Gambar tersimpan');
+ };
+}
+function settings(){
+ let start='home';try{start=localStorage.start||'home'}catch{}
+ $('main').innerHTML=`<h1>Pengaturan</h1>
+ <div class="card"><h3>Umum</h3><label>Halaman awal<select id="start">${[['home','Dashboard'],['tasks','Tugas'],['events','Kalender'],['transactions','Transaksi']].map(([v,l])=>`<option value="${v}" ${v==start?'selected':''}>${l}</option>`).join('')}</select></label></div>
+ <div class="card"><h3>Tampilan</h3><button id="th">Ganti tema gelap/terang</button></div>
+ <div class="card"><h3>Akun</h3><p>${esc(user.email)}</p><button id="out">Keluar</button></div>
+ <form class="card" id="sec"><h3>Keamanan</h3><label>Sandi baru<input name="pw" type="password" minlength="8" required autocomplete="new-password"></label><label>Ulangi sandi baru<input name="pw2" type="password" minlength="8" required autocomplete="new-password"></label><div class="row"><button class="p">Ganti sandi</button><button type="button" id="all">Keluar dari semua perangkat</button></div></form>
+ <div class="card"><h3>Notifikasi</h3><p>Belum tersedia. VELORA belum mengirim notifikasi.</p></div>`;
+ $('#start').onchange=e=>{try{localStorage.start=e.target.value}catch{}say('Disimpan di perangkat ini')};
  $('#th').onclick=()=>theme(document.documentElement.dataset.theme=='dark'?'light':'dark');
- $('form').onsubmit=async e=>{e.preventDefault();const {name,pw}=Object.fromEntries(new FormData(e.target));const {data,error}=await db.auth.updateUser({data:{name},...(pw&&{password:pw})});if(error)return say(error.message,1);user=data.user;say('Profil tersimpan')};
+ $('#out').onclick=()=>db.auth.signOut();
+ $('#all').onclick=()=>db.auth.signOut({scope:'global'});
+ $('#sec').onsubmit=async e=>{e.preventDefault();const f=e.target,{pw,pw2}=Object.fromEntries(new FormData(f));
+  if(pw!=pw2)return say('Kedua sandi tidak sama',1);
+  const {error}=await db.auth.updateUser({password:pw});
+  if(error)return say(error.message,1);f.reset();say('Sandi diganti')};
 }
 
 async function start(u){
@@ -207,7 +274,8 @@ async function start(u){
  user=u;D={};$('#dlg').close();
  if(!u)return authView();
  $('#root').innerHTML='<div class="empty" role="status">Memuat data…</div>';await load();shell();
- if(recovering){recovering=false;location.hash='account';say('Isi sandi baru lalu Simpan')}
+ if(recovering){recovering=false;location.hash='settings';say('Isi sandi baru di bagian Keamanan')}
+ else if(!location.hash){try{location.hash=localStorage.start||''}catch{}}
  render();
 }
 onhashchange=render;
