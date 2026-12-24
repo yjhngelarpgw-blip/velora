@@ -19,9 +19,14 @@ HTML, CSS, JavaScript dalam satu file `index.html`; Supabase (Auth, Database, St
 Row Level Security aktif: tiap akun hanya mengakses datanya sendiri. Uji dengan dua akun.
 
 ## Batasan
-Belum ada upload dokumen, format MLA/Chicago, riwayat setoran, notifikasi, dan username. Kalender berupa daftar. Maksimal 1000 baris per tabel.
+Belum ada upload dokumen, format MLA/Chicago, riwayat setoran, push/email, dan username. Timer fokus hilang jika halaman di-refresh.
 
 ## Changelog
+- 2.5: pencarian global, Focus Mode, CSV, integrasi modul.
+- 2.4: sepuluh tema, atur shortcut dan widget.
+- 2.3: notifikasi dan aktivitas.
+- 2.2: dashboard pintar.
+- 2.1: desain dashboard dan navigasi bawah.
 - 2.0: coba lagi saat gagal muat, ekspor data, README.
 - 1.9: enam tema.
 - 1.8: lihat/sembunyikan sandi, konfirmasi sandi.
@@ -126,4 +131,14 @@ create table if not exists user_preferences (
 alter table user_preferences enable row level security;
 create policy "prefs_own" on user_preferences for all to authenticated
 using (auth.uid() = user_id) with check (auth.uid() = user_id);
+```
+
+## SQL 2.5 (jalankan sekali, setelah SQL 2.2)
+```sql
+alter table tasks add column if not exists goal_id uuid references learning_goals on delete set null;
+alter table documents add column if not exists project_id uuid references research_projects on delete set null;
+alter policy own on tasks with check (auth.uid() = user_id and (goal_id is null or exists
+  (select 1 from learning_goals r where r.id = tasks.goal_id and r.user_id = auth.uid())));
+alter policy own on documents with check (auth.uid() = user_id and (project_id is null or exists
+  (select 1 from research_projects r where r.id = documents.project_id and r.user_id = auth.uid())));
 ```
