@@ -19,8 +19,12 @@ Batasan: belum ada upload dokumen, format MLA/Chicago, dan riwayat setoran tabun
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <style>
-:root{--bg:#F5F7FC;--card:#fff;--text:#0f1729;--mute:#56627a;--line:#dbe1ee;--blue:#2563d9;--soft:#eaf0fd;--accent:#1d55c4}
-[data-theme=dark]{--bg:#080D1A;--card:#10182B;--text:#F5F7FC;--mute:#98a4ba;--line:#253149;--soft:#1a2745;--accent:#7eaaff}
+[data-theme=midnight]{--bg:#080D1A;--bg2:#0E1A36;--card:#10182B;--text:#F5F7FC;--mute:#98A4BA;--line:#253149;--soft:#1A2745;--accent:#7EAAFF;--blue:#2563D9}
+[data-theme=ocean]{--bg:#061A2E;--bg2:#093256;--card:#0C2844;--text:#F5F7FC;--mute:#9DB4CC;--line:#1E4468;--soft:#12385C;--accent:#6FC2FF;--blue:#1668B8}
+[data-theme=cyan]{--bg:#041C22;--bg2:#07343D;--card:#0A2C35;--text:#F5F7FC;--mute:#94B5BC;--line:#174A56;--soft:#103C47;--accent:#36D5F2;--blue:#0B6F82}
+[data-theme=indigo]{--bg:#100D2A;--bg2:#1F1852;--card:#1B1742;--text:#F5F7FC;--mute:#ADA9CC;--line:#322C6B;--soft:#2A2460;--accent:#B0A8FF;--blue:#4F46C8}
+[data-theme=steel]{--bg:#111A24;--bg2:#1C2F43;--card:#1B2836;--text:#F5F7FC;--mute:#A0B0C0;--line:#324558;--soft:#263A4F;--accent:#8FC1EA;--blue:#2F6690}
+[data-theme=arctic]{--bg:#EDF5FC;--bg2:#D6E9F8;--card:#FBFDFF;--text:#0B2239;--mute:#465E75;--line:#C8DCEC;--soft:#DCECF9;--accent:#0B5A96;--blue:#1467AD}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 Manrope,system-ui,sans-serif;font-variant-numeric:tabular-nums}
 h1{font-size:24px;font-weight:600;margin:0 0 16px}h3{font-size:16px;font-weight:600;margin:0 0 12px}
 #app{display:flex;min-height:100vh}
@@ -56,6 +60,12 @@ dialog img.round{width:160px;aspect-ratio:1;border-radius:50%;margin-inline:auto
 .pw{display:block;position:relative}.pw input{display:block;width:100%;padding-right:48px}
 .pw button{position:absolute;right:4px;top:50%;translate:0 -50%;border:0;background:none;padding:6px 8px}
 .pw button:has(i[data-lucide])::after{content:attr(title)}
+body{background:linear-gradient(160deg,var(--bg2),var(--bg) 55%) fixed var(--bg)}
+nav{background:linear-gradient(180deg,var(--bg2),var(--card))}
+.themes{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.themes button{flex-direction:column;align-items:stretch;text-align:left;background:var(--card);color:var(--text)}.themes button[aria-pressed=true]{border:2px solid var(--accent)}
+.sw{height:64px;border-radius:8px;background:linear-gradient(160deg,var(--bg2),var(--bg));padding:12px;display:block}
+.sw i{display:block;width:60%;height:100%;border-radius:6px;background:var(--card);border-left:8px solid var(--blue)}
 </style><script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js"></script>
 </head><body>
 <div id="root">Memuat…</div><div id="msg" role="status" hidden></div><dialog id="dlg"></dialog>
@@ -103,8 +113,9 @@ function ask(title,number){
  return new Promise(r=>d.addEventListener('close',()=>r(d.returnValue!='ok'?null:number?d.querySelector('input').value:true),{once:true}));
 }
 function say(m,bad){const e=$('#msg');e.textContent=m;e.style.background=bad?'#c23b3b':'#14805a';e.hidden=false;clearTimeout(say.t);say.t=setTimeout(()=>e.hidden=true,4000)}
-const theme=t=>{document.documentElement.dataset.theme=t;try{localStorage.theme=t}catch{}};
-try{theme(localStorage.theme||'dark')}catch{theme('dark')}
+const THEMES={midnight:'Midnight Navy',ocean:'Ocean Blue',cyan:'Deep Cyan',indigo:'Royal Indigo',steel:'Steel Blue',arctic:'Arctic Blue'};
+const theme=t=>{t=t=='light'?'arctic':THEMES[t]?t:'midnight';document.documentElement.dataset.theme=t;try{localStorage.theme=t}catch{}};
+try{theme(localStorage.theme)}catch{theme()}
 
 const ready=!SUPABASE_URL.startsWith('ISI');
 const db=ready&&supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -211,6 +222,7 @@ function home(a='',b=''){
  $('main').innerHTML=`<h1>Dashboard</h1><div class="row">Periode <input id="a" type="date" value="${a}" aria-label="Dari"><input id="b" type="date" value="${b}" aria-label="Sampai"></div><div class="split"><div class="card"><h3>Agenda mendatang</h3>${next.length?`<table>${next.map(x=>`<tr><td>${esc(x[2])}</td><td>${esc(x[1])}</td><td>${esc(x[0])}</td></tr>`).join('')}</table>`:'<div class="empty">Tidak ada agenda. Tambahkan tugas atau acara.</div>'}</div><div class="card"><h3>Arus uang per bulan</h3><canvas id="c1"></canvas></div></div><div class="card stats">${stats.map(([k,v])=>`<div>${k}<b>${v}</b></div>`).join('')}</div><div class="card"><h3>Pengeluaran per kategori</h3><div style="max-width:340px"><canvas id="c2"></canvas></div></div>`;
  charts.forEach(c=>c.destroy());
  const ms=[...new Set(tx.map(x=>x.date?.slice(0,7)))].sort(),out=tx.filter(x=>x.type=='Pengeluaran'),cs=[...new Set(out.map(x=>x.category||'Lainnya'))];
+ if(Chart.defaults)Chart.defaults.color=getComputedStyle(document.documentElement).getPropertyValue('--mute').trim();
  charts=[new Chart($('#c1'),{type:'bar',data:{labels:ms,datasets:[['Pemasukan','#22C58B'],['Pengeluaran','#EF6262']].map(([l,c])=>({label:l,backgroundColor:c,data:ms.map(m=>sum(tx.filter(x=>x.type==l&&x.date?.startsWith(m))))}))}}),
   new Chart($('#c2'),{type:'doughnut',data:{labels:cs,datasets:[{data:cs.map(c=>sum(out.filter(x=>(x.category||'Lainnya')==c))),backgroundColor:['#3478F6','#36D5F2','#22C58B','#F5B942','#EF6262','#8995AA']}]}})];
  $('#a').onchange=$('#b').onchange=()=>home($('#a').value,$('#b').value);
@@ -271,13 +283,13 @@ function settings(){
  let start='home';try{start=localStorage.start||'home'}catch{}
  $('main').innerHTML=`<h1>Pengaturan</h1>
  <div class="card"><h3>Umum</h3><label>Halaman awal<select id="start">${[['home','Dashboard'],['tasks','Tugas'],['events','Kalender'],['transactions','Transaksi']].map(([v,l])=>`<option value="${v}" ${v==start?'selected':''}>${l}</option>`).join('')}</select></label></div>
- <div class="card"><h3>Tampilan</h3><button id="th">Ganti tema gelap/terang</button></div>
+ <div class="card"><h3>Tampilan</h3><div class="themes">${Object.entries(THEMES).map(([k,l])=>`<button type="button" data-t="${k}" data-theme="${k}" aria-pressed="${k==document.documentElement.dataset.theme}"><span class="sw"><i></i></span><span>${l}${k==document.documentElement.dataset.theme?' (aktif)':''}</span></button>`).join('')}</div></div>
  <div class="card"><h3>Akun</h3><p>${esc(user.email)}</p><button id="out">Keluar</button></div>
  <form class="card" id="sec"><h3>Keamanan</h3><label>Sandi baru<input name="pw" type="password" minlength="8" required autocomplete="new-password"></label><label>Ulangi sandi baru<input name="pw2" type="password" minlength="8" required autocomplete="new-password"></label><div class="row"><button class="p">Ganti sandi</button><button type="button" id="all">Keluar dari semua perangkat</button></div></form>
  <div class="card"><h3>Notifikasi</h3><p>Belum tersedia. VELORA belum mengirim notifikasi.</p></div>`;
  eyes();icons();
  $('#start').onchange=e=>{try{localStorage.start=e.target.value}catch{}say('Disimpan di perangkat ini')};
- $('#th').onclick=()=>theme(document.documentElement.dataset.theme=='dark'?'light':'dark');
+ document.querySelectorAll('[data-t]').forEach(x=>x.onclick=async()=>{theme(x.dataset.t);settings();if(await saveMeta({theme:x.dataset.t}))say('Tema disimpan di akun')});
  $('#out').onclick=()=>db.auth.signOut();
  $('#all').onclick=()=>db.auth.signOut({scope:'global'});
  $('#sec').onsubmit=async e=>{e.preventDefault();const f=e.target,{pw,pw2}=Object.fromEntries(new FormData(f));
@@ -288,7 +300,7 @@ function settings(){
 
 async function start(u){
  if(u?.id==user?.id&&u)return;
- user=u;D={};$('#dlg').close();
+ user=u;D={};if(u?.user_metadata?.theme)theme(u.user_metadata.theme);$('#dlg').close();
  if(!u)return authView();
  $('#root').innerHTML='<div class="empty" role="status">Memuat data…</div>';await load();shell();
  if(recovering){recovering=false;location.hash='settings';say('Isi sandi baru di bagian Keamanan')}
